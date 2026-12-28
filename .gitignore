@@ -1,0 +1,4 @@
+/bin/
+/data/
+/config/*.ini
+!/config/default.ini
