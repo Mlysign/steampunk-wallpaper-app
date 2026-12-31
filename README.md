@@ -1,5 +1,7 @@
 # Steampunk wallpaper app
 
+### [Download for Windows](https://github.com/Mlysign/steampunk-wallpaper-app/releases/latest/download/SteampunkWallpaperApp-Setup.exe)
+
 A small Windows program that gives two Wallpaper Engine wallpapers their live values. The clock shows the battery levels of
 your keyboard, mouse, headset and microphone. The hardware machine shows CPU, GPU, memory, network and drives, and the Windows volume if you pick it.
 
@@ -7,7 +9,7 @@ Both wallpapers also work without it. They show the date and your music then.
 
 ## Install and remove
 
-1. Download `SteampunkWallpaperApp-Setup.exe` from the [latest release](https://github.com/Mlysign/steampunk-wallpaper-app/releases/latest) and open it.
+1. Download the file with the link above and open it.
 2. Click "Install". It needs no admin rights and starts with Windows from then on.
 
 Windows may warn you about an unknown publisher, because the file isn't signed. Click "More info", then "Run anyway", or build it yourself (see below).
