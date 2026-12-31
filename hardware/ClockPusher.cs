@@ -61,10 +61,15 @@ static class ClockPusher
         }
         Battery = "{" + s + "}"; return r;
     }
+    static bool None()
+    {
+        try { int n = 0; foreach (string l in File.ReadAllLines(Values)) { int i = l.IndexOf(".state="); if (i > 0) { if (l.Substring(i + 7) != "missing") return false; n++; } } return n > 0; }
+        catch (IOException) { return false; }
+    }
     static void Loop()
     {
         string engine = Engine + "wallpaper32.exe", last = "", stamp = ""; DateTime pushed = DateTime.MinValue, polled = DateTime.MinValue;
-        bool push = File.Exists(engine) && Directory.Exists(Scene);                       // the old clock scene is on this PC
+        bool push = HardwareMonitor.port == 47810 && File.Exists(engine) && Directory.Exists(Scene);                       // the old clock scene is on this PC
         while (true)
         {
             try
@@ -88,7 +93,7 @@ static class ClockPusher
                 lastError = "";
             }
             catch (Exception e) { if (e.Message != lastError) Log("error: " + e.Message); lastError = e.Message; }      // the same error is written once
-            Thread.Sleep(3000);
+            Thread.Sleep(None() ? 60000 : 3000);                     // no known device on this PC: once a minute is enough to notice one
         }
     }
 }

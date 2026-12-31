@@ -15,3 +15,8 @@ $out = Join-Path $bin 'DesktopWidgets.exe'
 & $csc /nologo /target:winexe /platform:x64 /optimize+ /warn:3 "/out:$out" (Join-Path $PSScriptRoot 'hardware\*.cs')
 if ($LASTEXITCODE -ne 0) { throw "build failed with exit code $LASTEXITCODE" }
 Write-Host "built $out"
+# the installer, the one file people download: both programs and the default settings are inside of it
+$setup = Join-Path $bin 'SteampunkWallpaperApp-Setup.exe'
+& $csc /nologo /target:winexe /platform:x64 /optimize+ /warn:3 "/out:$setup" "/resource:$(Join-Path $bin 'WidgetHelper.exe'),WidgetHelper.exe" "/resource:$out,DesktopWidgets.exe" "/resource:$(Join-Path $PSScriptRoot 'config\default.ini'),default.ini" (Join-Path $PSScriptRoot 'setup\*.cs')
+if ($LASTEXITCODE -ne 0) { throw "build failed with exit code $LASTEXITCODE" }
+Write-Host "built $setup"

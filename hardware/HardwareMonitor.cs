@@ -32,11 +32,11 @@ static class HardwareMonitor
 
     static readonly CultureInfo Inv = CultureInfo.InvariantCulture;
     static readonly object Lock = new object();
-    static int port = 47810; static string[] fixedDrives = { "C" }; 
+    public static int port = 47810; static string[] fixedDrives = new string[0]; static bool pickDrives = true;       // no drives in the settings: the first three fixed ones, the drive with Windows first
     static double cpu = -1, mem = -1, gpu = -1, gpuTemp = -1, vram = -1, volume = -1, down, up;
     static string drives = "{}", extra = "null";
     static readonly List<string> seen = new List<string>();      // plugged in drives, newest last
-    static bool nv; static IntPtr nvDev;
+    static bool nv, winGpu; static IntPtr nvDev;
 
     static void Config()
     {
@@ -48,7 +48,8 @@ static class HardwareMonitor
             string l = raw.Trim(); if (l.StartsWith("[")) { sec = l; continue; }
             int i = l.IndexOf('='); if (sec != "[Hardware]" || i < 1 || l.StartsWith(";")) continue;
             string k = l.Substring(0, i).Trim(), v = l.Substring(i + 1).Trim();
-            if (k == "drives") fixedDrives = v.ToUpperInvariant().Split(new[] { ',', ' ' }, StringSplitOptions.RemoveEmptyEntries);
+            if (k == "drives" && v.Length > 0) { fixedDrives = v.ToUpperInvariant().Split(new[] { ',', ' ' }, StringSplitOptions.RemoveEmptyEntries); pickDrives = false; }
+            if (k == "port") int.TryParse(v, out port);
         }
     }
     static long pi, pk, pu;
@@ -62,6 +63,7 @@ static class HardwareMonitor
     }
     static void Gpu()
     {
+        if (winGpu) { WindowsGpu.Read(); gpu = WindowsGpu.Load; vram = WindowsGpu.Memory; gpuTemp = WindowsGpu.Temperature; }
         if (!nv) return; NvUtil u; uint t;
         double g = NvUse(nvDev, out u) == 0 ? (double)u.gpu : -1; gpu = g < 0 || gpu < 0 ? g : gpu + (g - gpu) * 0.25;    // average over about a second, the raw value jumps
         gpuTemp = NvTemp(nvDev, 0, out t) == 0 ? (double)t : -1;
@@ -83,16 +85,22 @@ static class HardwareMonitor
     }
     static void Drives()
     {
-        var sb = new StringBuilder(); var now = new Dictionary<string, double>();
+        var sb = new StringBuilder(); var now = new Dictionary<string, double>(); var inside = new List<string>();
         foreach (DriveInfo d in DriveInfo.GetDrives())
         {
             try
             {
                 // external hard drives report as Fixed, sticks as Removable. Network and optical drives are left out.
                 if ((d.DriveType != DriveType.Fixed && d.DriveType != DriveType.Removable) || !d.IsReady || d.TotalSize == 0) continue;
-                now[d.Name.Substring(0, 1).ToUpperInvariant()] = 100.0 * d.TotalFreeSpace / d.TotalSize;
+                string l = d.Name.Substring(0, 1).ToUpperInvariant(); now[l] = 100.0 * d.TotalFreeSpace / d.TotalSize; if (d.DriveType == DriveType.Fixed) inside.Add(l);
             }
             catch (IOException) { } catch (UnauthorizedAccessException) { }
+        }
+        if (pickDrives)         // once chosen they keep their tubes, a drive that comes later goes into the fourth one
+        {
+            string win = Environment.GetFolderPath(Environment.SpecialFolder.Windows).Substring(0, 1).ToUpperInvariant();
+            inside.Sort(delegate(string a, string b) { return a == b ? 0 : a == win ? -1 : b == win ? 1 : string.CompareOrdinal(a, b); });
+            if (inside.Count > 0) { fixedDrives = inside.GetRange(0, Math.Min(3, inside.Count)).ToArray(); pickDrives = false; }
         }
         foreach (string f in fixedDrives) { double v; sb.Append(sb.Length > 0 ? "," : "").Append('"').Append(f).Append("\":").Append(now.TryGetValue(f, out v) ? N(v) : "null"); now.Remove(f); }
         string x = "null";
@@ -163,14 +171,16 @@ static class HardwareMonitor
     static int Main(string[] args)
     {
         Config();
-        try { nv = NvInit() == 0 && NvHandle(0, out nvDev) == 0; } catch (DllNotFoundException) { } catch (EntryPointNotFoundException) { }
-        if (args.Length > 1 && args[0] == "--once")
+        bool noNv = Array.IndexOf(args, "--windows-gpu") >= 0;                       // test: the way of a PC without an NVIDIA card
+        if (!noNv) try { nv = NvInit() == 0 && NvHandle(0, out nvDev) == 0; } catch (DllNotFoundException) { } catch (EntryPointNotFoundException) { }
+        if (!nv) try { winGpu = WindowsGpu.Start(); } catch (DllNotFoundException) { } catch (EntryPointNotFoundException) { }
+        if (args.Length > 1 && args[0] == "--once")       // may be followed by --windows-gpu
         {
             Drives(); Cpu(); Net(); Busy(); Thread.Sleep(1000); Cpu(); Net(); Busy(); Gpu(); Sound(); try { ClockPusher.Read(); } catch (IOException) { } File.WriteAllText(args[1], Json()); return 0;
         }
-        bool first; var mutex = new Mutex(true, "DesktopWidgets.HardwareMonitor", out first); if (!first) return 0;
+        bool first; var mutex = new Mutex(true, "DesktopWidgets.HardwareMonitor" + (port == 47810 ? "" : "." + port), out first); if (!first) return 0;
         ClockPusher.Start();
-        Every(1000, delegate { Cpu(); Net(); }); Every(250, Gpu); Every(3000, Drives); Every(1000, Busy); Every(500, Sound);
+        Every(1000, delegate { Cpu(); Net(); }); Every(nv ? 250 : 1000, Gpu); Every(3000, Drives); Every(1000, Busy); Every(500, Sound);
         while (true)        // a busy port or a network hiccup must not end the program, the clock depends on it too
         {
             try { var l = new TcpListener(IPAddress.Loopback, port); l.Start(); try { while (true) { var c = l.AcceptTcpClient(); ThreadPool.QueueUserWorkItem(Answer, c); } } finally { l.Stop(); } }
