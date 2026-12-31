@@ -1,7 +1,7 @@
 # Steampunk wallpaper app
 
 A small Windows program that gives two Wallpaper Engine wallpapers their live values. The clock shows the battery levels of
-your keyboard, mouse, headset and microphone. The hardware machine shows CPU, GPU, memory, network and drives.
+your keyboard, mouse, headset and microphone. The hardware machine shows CPU, GPU, memory, network and drives, and the Windows volume if you pick it.
 
 Both wallpapers also work without it. They show the date and your music then.
 
@@ -9,7 +9,7 @@ Both wallpapers also work without it. They show the date and your music then.
 
 ## What it does on your PC
 
-- It reads battery levels over USB, and usage values from Windows and the NVIDIA driver.
+- It reads battery levels over USB, and usage values and the volume from Windows and the NVIDIA driver.
 - It answers on `http://127.0.0.1:47810/`. Only your own PC can reach that address, and requests from websites are refused.
 - It sends nothing to the internet.
 - It writes its values and a log into the folder `data`.

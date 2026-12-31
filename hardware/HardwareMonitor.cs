@@ -1,5 +1,5 @@
 // The one background program for both wallpapers. ClockPusher.cs feeds the clock, this file feeds the hardware wallpaper.
-// Reads load, memory, network, drives (free space and how busy they are) and the GPU temperature once a second and answers on http://127.0.0.1:47810/ with JSON.
+// Reads load, memory, network, drives (free space and how busy they are), the Windows volume and the GPU temperature once a second and answers on http://127.0.0.1:47810/ with JSON.
 // Only this PC can reach it, and it only gives out these numbers. The hardware wallpaper asks it once a second.
 //   DesktopWidgets.exe            runs hidden until it is stopped, one copy only
 //   DesktopWidgets.exe --once out.json   two samples, writes the answer into a file, then ends (for tests)
@@ -33,7 +33,7 @@ static class HardwareMonitor
     static readonly CultureInfo Inv = CultureInfo.InvariantCulture;
     static readonly object Lock = new object();
     static int port = 47810; static string[] fixedDrives = { "C" }; 
-    static double cpu = -1, mem = -1, gpu = -1, gpuTemp = -1, vram = -1, down, up;
+    static double cpu = -1, mem = -1, gpu = -1, gpuTemp = -1, vram = -1, volume = -1, down, up;
     static string drives = "{}", extra = "null";
     static readonly List<string> seen = new List<string>();      // plugged in drives, newest last
     static bool nv; static IntPtr nvDev;
@@ -128,11 +128,12 @@ static class HardwareMonitor
         }
         lock (Lock) busy = "{" + sb + "}";
     }
+    static void Sound() { double v = -1; try { v = Volume.Read(); } finally { volume = v; } }
     static string N(double v) { return v < 0 ? "null" : v.ToString("0.##", Inv); }
     static string Json()
     {
         lock (Lock) return "{\"cpu\":" + N(cpu) + ",\"mem\":" + N(mem) + ",\"gpu\":" + N(gpu) + ",\"gpuTemp\":" + N(gpuTemp) + ",\"vram\":" + N(vram)
-            + ",\"down\":" + N(down) + ",\"up\":" + N(up) + ",\"drives\":" + drives + ",\"busy\":" + busy + ",\"extra\":" + extra + ",\"battery\":" + ClockPusher.Battery + "}";
+            + ",\"volume\":" + N(volume) + ",\"down\":" + N(down) + ",\"up\":" + N(up) + ",\"drives\":" + drives + ",\"busy\":" + busy + ",\"extra\":" + extra + ",\"battery\":" + ClockPusher.Battery + "}";
     }
     static void Every(int ms, Action a)
     {
@@ -165,11 +166,11 @@ static class HardwareMonitor
         try { nv = NvInit() == 0 && NvHandle(0, out nvDev) == 0; } catch (DllNotFoundException) { } catch (EntryPointNotFoundException) { }
         if (args.Length > 1 && args[0] == "--once")
         {
-            Drives(); Cpu(); Net(); Busy(); Thread.Sleep(1000); Cpu(); Net(); Busy(); Gpu(); try { ClockPusher.Read(); } catch (IOException) { } File.WriteAllText(args[1], Json()); return 0;
+            Drives(); Cpu(); Net(); Busy(); Thread.Sleep(1000); Cpu(); Net(); Busy(); Gpu(); Sound(); try { ClockPusher.Read(); } catch (IOException) { } File.WriteAllText(args[1], Json()); return 0;
         }
         bool first; var mutex = new Mutex(true, "DesktopWidgets.HardwareMonitor", out first); if (!first) return 0;
         ClockPusher.Start();
-        Every(1000, delegate { Cpu(); Net(); }); Every(250, Gpu); Every(3000, Drives); Every(1000, Busy);
+        Every(1000, delegate { Cpu(); Net(); }); Every(250, Gpu); Every(3000, Drives); Every(1000, Busy); Every(500, Sound);
         while (true)        // a busy port or a network hiccup must not end the program, the clock depends on it too
         {
             try { var l = new TcpListener(IPAddress.Loopback, port); l.Start(); try { while (true) { var c = l.AcceptTcpClient(); ThreadPool.QueueUserWorkItem(Answer, c); } } finally { l.Stop(); } }
