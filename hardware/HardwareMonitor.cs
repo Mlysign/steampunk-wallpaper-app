@@ -36,6 +36,7 @@ static class HardwareMonitor
     static double cpu = -1, mem = -1, gpu = -1, gpuTemp = -1, vram = -1, volume = -1, down, up;
     static string drives = "{}", extra = "null";
     static readonly List<string> seen = new List<string>();      // plugged in drives, newest last
+    static Mutex only;          // has to stay in a field, or the garbage collector ends it and a second copy can start
     static bool nv, winGpu; static IntPtr nvDev;
 
     static void Config()
@@ -178,7 +179,7 @@ static class HardwareMonitor
         {
             Drives(); Cpu(); Net(); Busy(); Thread.Sleep(1000); Cpu(); Net(); Busy(); Gpu(); Sound(); try { ClockPusher.Read(); } catch (IOException) { } File.WriteAllText(args[1], Json()); return 0;
         }
-        bool first; var mutex = new Mutex(true, "DesktopWidgets.HardwareMonitor" + (port == 47810 ? "" : "." + port), out first); if (!first) return 0;
+        bool first; only = new Mutex(true, "DesktopWidgets.HardwareMonitor" + (port == 47810 ? "" : "." + port), out first); if (!first) return 0;
         ClockPusher.Start();
         Every(1000, delegate { Cpu(); Net(); }); Every(nv ? 250 : 1000, Gpu); Every(3000, Drives); Every(1000, Busy); Every(500, Sound);
         while (true)        // a busy port or a network hiccup must not end the program, the clock depends on it too
